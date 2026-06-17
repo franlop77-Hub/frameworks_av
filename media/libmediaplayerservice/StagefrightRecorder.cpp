@@ -1150,6 +1150,7 @@ status_t StagefrightRecorder::setParameter(
     } else if (key == "log-session-id") {
         return setLogSessionId(value);
     } else if (key == "OplusUserData") {
+        // [PATCH OPLUSHDR] Record and pass parameter to Muxer
         mOplusUserData = value.c_str();
         return OK;
     } else {
@@ -2194,7 +2195,7 @@ status_t StagefrightRecorder::setupVideoEncoder(
     sp<MediaCodecSource> encoder = MediaCodecSource::Create(
             mLooper, format, cameraSource, mPersistentSurface, flags);
     if (encoder == NULL) {
-        ALOGE("Failed to create video encoder");
+        ALOGE("[PATCH OPLUS] FATAL: Failed to create video encoder!");
         // When the encoder fails to be created, we need
         // release the camera source due to the camera's lock
         // and unlock mechanism.
