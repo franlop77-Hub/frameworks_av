@@ -102,6 +102,7 @@ CameraDeviceClient::CameraDeviceClient(
       mStreamingRequestLastFrameNumber(NO_IN_FLIGHT_REPEATING_FRAMES),
       mRequestIdCounter(0),
       mPrivilegedClient(false),
+      mSkipUnconfigure(false),
       mOverrideForPerfClass(overrideForPerfClass),
       mOriginalCameraId(originalCameraId),
       mIsVendorClient(isVendorClient) {
@@ -111,6 +112,12 @@ CameraDeviceClient::CameraDeviceClient(
     auto it = std::find(privilegedClientList.begin(), privilegedClientList.end(),
             getPackageName());
     mPrivilegedClient = it != privilegedClientList.end();
+
+    std::vector<std::string> skipUnconfigureList = android::base::Split(
+            android::base::GetProperty("vendor.camera.skip_unconfigure.packagelist", ""), ",");
+    auto skipIt = std::find(skipUnconfigureList.begin(), skipUnconfigureList.end(),
+            getPackageName());
+    mSkipUnconfigure = skipIt != skipUnconfigureList.end();
 
     ATRACE_CALL();
     ALOGV("CameraDeviceClient %s: Opened", cameraId.c_str());
@@ -892,6 +899,20 @@ binder::Status CameraDeviceClient::endConfigureLocked(int operatingMode,
         // For shared camera session, streams are already configured
         // earlier, hence no need to do it here.
         return res;
+    }
+
+    // Some clients (notably OplusCamera) close the old session before creating
+    // the next one. In that window the session drain can end up sending a
+    // zero-stream configure to the HAL, which can fatally fail on multi-camera
+    // HALs. Skip the intermediate unconfigure for listed packages: the next
+    // configureStreams() replaces the active streams atomically.
+    const bool hasStreams = mInputStream.configured || !mStreamMap.isEmpty() ||
+            !mDeferredStreams.isEmpty();
+    if (mSkipUnconfigure && !hasStreams) {
+        ALOGI("%s: Skipping zero-stream configure for %s", __FUNCTION__,
+                getPackageName().c_str());
+        offlineStreamIds->clear();
+        return binder::Status::ok();
     }
 
     status_t err = mDevice->configureStreams(sessionParams, operatingMode);

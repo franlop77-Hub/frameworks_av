@@ -418,6 +418,7 @@ private:
 
     int32_t mRequestIdCounter;
     bool mPrivilegedClient;
+    bool mSkipUnconfigure;
 
     // Metadata queue to write the result metadata to.
     std::unique_ptr<MetadataQueue> mResultMetadataQueue;
